@@ -4,10 +4,11 @@ const ACTIVE = new Set(["Listo para envío", "Enviado", "En revisión", "Revisi�
 const SUCCESS = new Set(["Aceptado", "Publicado"]);
 const FINAL = new Set(["Aceptado", "Publicado", "Rechazado", "Retirado"]);
 const $ = selector => document.querySelector(selector);
-const elements = { list: $("#paperList"), empty: $("#emptyState"), statistics: $("#statisticsPanel"), dialog: $("#paperDialog"), form: $("#paperForm"), thesisDialog: $("#thesisDialog"), thesisForm: $("#thesisForm"), congressDialog: $("#congressDialog"), congressForm: $("#congressForm"), search: $("#searchInput"), statusFilter: $("#statusFilter"), sort: $("#sortFilter"), toast: $("#toast"), authGate: $("#authGate"), loginForm: $("#loginForm"), loginError: $("#loginError"), pdfDialog: $("#pdfDialog"), pdfFrame: $("#pdfFrame"), pdfPages: $("#pdfPages") };
+const elements = { patentDialog: $("#patentDialog"), patentForm: $("#patentForm"), list: $("#paperList"), empty: $("#emptyState"), statistics: $("#statisticsPanel"), dialog: $("#paperDialog"), form: $("#paperForm"), thesisDialog: $("#thesisDialog"), thesisForm: $("#thesisForm"), congressDialog: $("#congressDialog"), congressForm: $("#congressForm"), search: $("#searchInput"), statusFilter: $("#statusFilter"), sort: $("#sortFilter"), toast: $("#toast"), authGate: $("#authGate"), loginForm: $("#loginForm"), loginError: $("#loginError"), pdfDialog: $("#pdfDialog"), pdfFrame: $("#pdfFrame"), pdfPages: $("#pdfPages") };
 let papers = loadLocalPapers();
 let theses = [];
 let congresses = [];
+let patents = [];
 let currentLibraryTab = "working";
 let thesisFormCategory = "Propia";
 let pdfJsPromise;
@@ -42,7 +43,7 @@ function showApp() {
 
 async function loadDatabase() {
   const localBackup = loadLocalPapers();
-  let [remote, remoteTheses, remoteCongresses] = await Promise.all([request("/api/papers"), request("/api/theses"), request("/api/congresses")]);
+  let [remote, remoteTheses, remoteCongresses, remotePatents] = await Promise.all([request("/api/papers"), request("/api/theses"), request("/api/congresses"), request("/api/patents")]);
   if (!remote.length && localBackup.length) {
     const migration = await request("/api/import", { method: "POST", body: JSON.stringify({ papers: localBackup, replace: false }) });
     remote = Array.isArray(migration) ? migration : migration.papers;
@@ -53,6 +54,7 @@ async function loadDatabase() {
   papers = remote;
   theses = remoteTheses;
   congresses = remoteCongresses;
+  patents = remotePatents;
   saveLocalMirror();
   render();
 }
@@ -123,6 +125,19 @@ function congressCardHTML(congress) {
   const link = safeURL(congress.link);
   const citationControl = `<div class="citation-row"><p title="${escapeHTML(congress.citation || "Cita no registrada")}">${escapeHTML(congress.citation || "Cita no registrada")}</p>${congress.citation ? `<button type="button" data-copy-congress-citation="${congress.id}">Copiar cita</button>` : `<button type="button" data-add-congress-citation="${congress.id}">Agregar cita</button>`}</div>`;
   return `<article class="paper-card congress-card" data-congress-id="${congress.id}"><div class="paper-card-main"><span class="badge congress-badge">Congreso</span><h3>${escapeHTML(congress.title)}</h3><div class="paper-meta congress-meta"><span><strong>Evento</strong>${escapeHTML(congress.eventName)}</span><span><strong>Fecha</strong>${formatDate(congress.eventDate)}</span>${congress.location ? `<span><strong>Lugar</strong>${escapeHTML(congress.location)}</span>` : ""}</div>${congress.notes ? `<p class="paper-notes">${escapeHTML(congress.notes)}</p>` : ""}</div><div class="publication-row congress-link-row"><strong>ENLACE</strong><div>${link ? `<a class="publication-link" href="${escapeHTML(link)}" target="_blank" rel="noopener">Abrir evento ↗</a>` : `<span class="thesis-no-link">Sin enlace registrado</span>`}</div></div>${citationControl}<div class="card-footer"><span class="congress-date-mark">${formatDate(congress.eventDate)}</span><div class="card-actions"><button class="icon-button" type="button" data-edit-congress="${congress.id}" aria-label="Editar ${escapeHTML(congress.title)}">✎</button><button class="icon-button" type="button" data-delete-congress="${congress.id}" aria-label="Eliminar ${escapeHTML(congress.title)}">×</button></div></div></article>`;
+}
+
+function filteredPatents() {
+  const query = elements.search.value.trim().toLocaleLowerCase("es");
+  return patents.filter(patent => !query || [patent.title, patent.type, patent.status, patent.applicationNumber, patent.resolution, patent.certificate, patent.classification, patent.holder, patent.inventors, patent.notes].join(" ").toLocaleLowerCase("es").includes(query))
+    .sort((a, b) => (b.grantDate || b.validFrom || "").localeCompare(a.grantDate || a.validFrom || ""));
+}
+
+function patentCardHTML(patent) {
+  const link = safeURL(patent.link);
+  const field = (label, value) => value ? `<span><strong>${label}</strong>${escapeHTML(value)}</span>` : "";
+  const validity = patent.validFrom || patent.validUntil ? `${patent.validFrom ? formatDate(patent.validFrom) : "—"} a ${patent.validUntil ? formatDate(patent.validUntil) : "—"}` : "";
+  return `<article class="paper-card congress-card patent-card" data-patent-id="${patent.id}"><div class="paper-card-main"><span class="badge congress-badge">${escapeHTML(patent.type)} · ${escapeHTML(patent.status)}</span><h3>${escapeHTML(patent.title)}</h3><div class="paper-meta congress-meta">${field("Titular", patent.holder)}${field("Inventores", patent.inventors)}${field("Expediente", patent.applicationNumber)}${field("Resolución", patent.resolution)}${field("Certificado", patent.certificate)}${field("Concesión", patent.grantDate ? formatDate(patent.grantDate) : "")}${field("Vigencia", validity)}${field("Clasificación IPC", patent.classification)}${field("Oficina", patent.office)}</div>${patent.notes ? `<p class="paper-notes">${escapeHTML(patent.notes)}</p>` : ""}</div>${link ? `<div class="publication-row congress-link-row"><strong>ENLACE</strong><div><a class="publication-link" href="${escapeHTML(link)}" target="_blank" rel="noopener">Abrir patente ↗</a></div></div>` : ""}<div class="card-footer"><span class="congress-date-mark"></span><div class="card-actions"><button class="icon-button" type="button" data-edit-patent="${patent.id}" aria-label="Editar ${escapeHTML(patent.title)}">✎</button><button class="icon-button" type="button" data-delete-patent="${patent.id}" aria-label="Eliminar ${escapeHTML(patent.title)}">×</button></div></div></article>`;
 }
 
 function documentYear(item) {
@@ -257,8 +272,9 @@ function render() {
   const viewingEvaluated = currentLibraryTab === "evaluated";
   const viewingStatistics = currentLibraryTab === "statistics";
   const viewingPatents = currentLibraryTab === "patents";
-  const visible = viewingStatistics || viewingPatents ? [] : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
-  if (viewingStatistics || viewingPatents) elements.list.innerHTML = "";
+  const visible = viewingStatistics ? [] : viewingPatents ? filteredPatents() : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
+  if (viewingStatistics) elements.list.innerHTML = "";
+  else if (viewingPatents) elements.list.innerHTML = visible.map(patentCardHTML).join("");
   else if (viewingCongresses) {
     let activeYear = "";
     elements.list.innerHTML = visible.map(congress => {
@@ -302,14 +318,15 @@ function render() {
   elements.statistics.hidden = !viewingStatistics;
   elements.empty.hidden = viewingStatistics || visible.length > 0;
   elements.list.hidden = viewingStatistics || visible.length === 0;
-  $("#emptyTitle").textContent = viewingPatents ? "Patentes" : viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
-  $("#emptyMessage").textContent = viewingPatents ? "Aún no hay patentes registradas." : viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
-  $("#emptyAddButton").hidden = viewingPatents || currentLibraryTab === "published";
-  $("#emptyAddButton").textContent = viewingCongresses ? "Registrar un congreso" : viewingEvaluated ? "Registrar tesis evaluada" : viewingDirected ? "Registrar tesis dirigida" : viewingTheses ? "Registrar una tesis" : "Registrar un paper";
-  $("#resultsCount").textContent = viewingStatistics ? "4 gráficos" : viewingCongresses ? `${visible.length} ${visible.length === 1 ? "congreso" : "congresos"}` : viewingTheses ? `${visible.length} ${visible.length === 1 ? "tesis" : "tesis"}` : `${visible.length} ${visible.length === 1 ? "registro" : "registros"}`;
+  $("#emptyTitle").textContent = viewingPatents ? "Aún no hay patentes registradas" : viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
+  $("#emptyMessage").textContent = viewingPatents ? "Agrega tu primera patente con los datos de la resolución." : viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
+  $("#emptyAddButton").hidden = currentLibraryTab === "published";
+  $("#emptyAddButton").textContent = viewingPatents ? "Registrar una patente" : viewingCongresses ? "Registrar un congreso" : viewingEvaluated ? "Registrar tesis evaluada" : viewingDirected ? "Registrar tesis dirigida" : viewingTheses ? "Registrar una tesis" : "Registrar un paper";
+  $("#resultsCount").textContent = viewingStatistics ? "4 gráficos" : viewingPatents ? `${visible.length} ${visible.length === 1 ? "patente" : "patentes"}` : viewingCongresses ? `${visible.length} ${visible.length === 1 ? "congreso" : "congresos"}` : viewingTheses ? `${visible.length} ${visible.length === 1 ? "tesis" : "tesis"}` : `${visible.length} ${visible.length === 1 ? "registro" : "registros"}`;
   $("#workingTabCount").textContent = papers.filter(p => p.status !== "Publicado").length;
   $("#publishedTabCount").textContent = papers.filter(p => p.status === "Publicado").length;
   $("#congressesTabCount").textContent = congresses.length;
+  $("#patentsTabCount").textContent = patents.length;
   $("#thesesTabCount").textContent = theses.filter(thesis => (thesis.category || "Propia") === "Propia").length;
   $("#directedTabCount").textContent = theses.filter(thesis => thesis.category === "Dirigida").length;
   $("#evaluatedTabCount").textContent = theses.filter(thesis => thesis.category === "Evaluada").length;
@@ -337,16 +354,15 @@ function setLibraryTab(tab) {
   const thesisView = ["theses", "directed", "evaluated"].includes(tab);
   const viewingStatistics = tab === "statistics";
   const viewingPatents = tab === "patents";
-  const simpleView = published || congressView || thesisView || viewingStatistics;
+  const simpleView = published || congressView || thesisView || viewingStatistics || viewingPatents;
   $("#quartileStats").hidden = !published;
-  $("#libraryFilters").hidden = viewingStatistics || viewingPatents;
-  $("#newPaperButton").hidden = viewingPatents;
+  $("#libraryFilters").hidden = viewingStatistics;
   $("#statusFilterField").hidden = simpleView;
   $("#sortFilterField").hidden = simpleView;
   $("#libraryFilters").classList.toggle("published", simpleView);
-  $("#newPaperButton").textContent = congressView ? "+ Nuevo congreso" : tab === "evaluated" ? "+ Tesis evaluada" : tab === "directed" ? "+ Tesis dirigida" : tab === "theses" ? "+ Nueva tesis" : "+ Nuevo paper";
+  $("#newPaperButton").textContent = viewingPatents ? "+ Nueva patente" : congressView ? "+ Nuevo congreso" : tab === "evaluated" ? "+ Tesis evaluada" : tab === "directed" ? "+ Tesis dirigida" : tab === "theses" ? "+ Nueva tesis" : "+ Nuevo paper";
   $("#libraryTitle").textContent = viewingPatents ? "Patentes" : viewingStatistics ? "Estadísticas" : congressView ? "Congresos" : tab === "evaluated" ? "Tesis evaluadas" : tab === "directed" ? "Tesis dirigidas" : tab === "theses" ? "Tesis CHVN" : "Manuscritos";
-  elements.search.placeholder = congressView ? "Buscar por trabajo, congreso, lugar o notas…" : thesisView ? "Buscar por título, universidad o grado…" : "Buscar por título, revista o coautor…";
+  elements.search.placeholder = viewingPatents ? "Buscar por título, inventor o expediente…" : congressView ? "Buscar por trabajo, congreso, lugar o notas…" : thesisView ? "Buscar por título, universidad o grado…" : "Buscar por título, revista o coautor…";
   elements.statusFilter.value = "";
   elements.search.value = "";
   render();
@@ -413,7 +429,19 @@ function openCongressForm(congress = null) {
   setTimeout(() => $("#congressTitle").focus(), 50);
 }
 function closeCongressForm() { elements.congressDialog.close(); }
-function openCurrentForm() { currentLibraryTab === "congresses" ? openCongressForm() : ["theses", "directed", "evaluated"].includes(currentLibraryTab) ? openThesisForm() : openForm(); }
+const PATENT_FIELDS = ["title", "type", "status", "applicationNumber", "office", "resolution", "certificate", "grantDate", "classification", "validFrom", "validUntil", "holder", "inventors", "link", "notes"];
+const patentInput = key => $(`#patent${key[0].toUpperCase()}${key.slice(1)}`);
+function openPatentForm(patent = null) {
+  elements.patentForm.reset();
+  $("#patentId").value = patent?.id || "";
+  $("#patentDialogEyebrow").textContent = patent ? "Editar registro" : "Nuevo registro";
+  $("#patentDialogTitle").textContent = patent ? "Actualizar patente" : "Agregar patente";
+  if (patent) PATENT_FIELDS.forEach(key => patentInput(key).value = patent[key] || "");
+  elements.patentDialog.showModal();
+  setTimeout(() => $("#patentTitle").focus(), 50);
+}
+function closePatentForm() { elements.patentDialog.close(); }
+function openCurrentForm() { currentLibraryTab === "patents" ? openPatentForm() : currentLibraryTab === "congresses" ? openCongressForm() : ["theses", "directed", "evaluated"].includes(currentLibraryTab) ? openThesisForm() : openForm(); }
 function showToast(message) { elements.toast.textContent = message; elements.toast.classList.add("show"); clearTimeout(showToast.timer); showToast.timer = setTimeout(() => elements.toast.classList.remove("show"), 2800); }
 
 elements.loginForm.addEventListener("submit", async event => {
@@ -458,7 +486,28 @@ elements.congressForm.addEventListener("submit", async event => {
   } catch (error) { alert(error.message); }
 });
 
+elements.patentForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const id = $("#patentId").value;
+  const patent = {}; PATENT_FIELDS.forEach(key => patent[key] = patentInput(key).value.trim());
+  try {
+    const saved = await request(id ? `/api/patents/${id}` : "/api/patents", { method: id ? "PUT" : "POST", body: JSON.stringify(patent) });
+    if (id) patents = patents.map(item => item.id === id ? saved : item); else patents.unshift(saved);
+    render(); closePatentForm(); showToast(id ? "Patente actualizada en PostgreSQL" : "Patente guardada en PostgreSQL");
+  } catch (error) { alert(error.message); }
+});
+
 elements.list.addEventListener("click", async event => {
+  const editPatentId = event.target.closest("[data-edit-patent]")?.dataset.editPatent;
+  const deletePatentId = event.target.closest("[data-delete-patent]")?.dataset.deletePatent;
+  if (editPatentId) openPatentForm(patents.find(item => item.id === editPatentId));
+  if (deletePatentId) {
+    const patent = patents.find(item => item.id === deletePatentId);
+    if (confirm(`¿Eliminar la patente “${patent.title}”? Esta acción no se puede deshacer.`)) {
+      try { await request(`/api/patents/${deletePatentId}`, { method: "DELETE" }); patents = patents.filter(item => item.id !== deletePatentId); render(); showToast("Patente eliminada"); }
+      catch (error) { alert(error.message); }
+    }
+  }
   const editCongressId = event.target.closest("[data-edit-congress]")?.dataset.editCongress;
   const deleteCongressId = event.target.closest("[data-delete-congress]")?.dataset.deleteCongress;
   const copyCongressCitationId = event.target.closest("[data-copy-congress-citation]")?.dataset.copyCongressCitation;
@@ -703,22 +752,25 @@ $("#status").addEventListener("change", syncQuartileField);
 [$("#closeDialogButton"), $("#cancelButton")].forEach(button => button.addEventListener("click", closeForm));
 [$("#closeThesisDialogButton"), $("#cancelThesisButton")].forEach(button => button.addEventListener("click", closeThesisForm));
 [$("#closeCongressDialogButton"), $("#cancelCongressButton")].forEach(button => button.addEventListener("click", closeCongressForm));
+[$("#closePatentDialogButton"), $("#cancelPatentButton")].forEach(button => button.addEventListener("click", closePatentForm));
+elements.patentDialog.addEventListener("click", event => { if (event.target === elements.patentDialog) closePatentForm(); });
 [elements.search, elements.statusFilter, elements.sort].forEach(control => control.addEventListener("input", render));
 elements.dialog.addEventListener("click", event => { if (event.target === elements.dialog) closeForm(); });
 elements.thesisDialog.addEventListener("click", event => { if (event.target === elements.thesisDialog) closeThesisForm(); });
 elements.congressDialog.addEventListener("click", event => { if (event.target === elements.congressDialog) closeCongressForm(); });
-$("#exportButton").addEventListener("click", () => { const blob = new Blob([JSON.stringify({ version: 4, source: "PostgreSQL", exportedAt: new Date().toISOString(), papers, theses, congresses }, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `papers-chvn-${new Date().toISOString().slice(0,10)}.json`; link.click(); URL.revokeObjectURL(link.href); showToast("Respaldo exportado"); });
+$("#exportButton").addEventListener("click", () => { const blob = new Blob([JSON.stringify({ version: 4, source: "PostgreSQL", exportedAt: new Date().toISOString(), papers, theses, congresses, patents }, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `papers-chvn-${new Date().toISOString().slice(0,10)}.json`; link.click(); URL.revokeObjectURL(link.href); showToast("Respaldo exportado"); });
 $("#importButton").addEventListener("click", () => $("#importInput").click());
 $("#importInput").addEventListener("change", async event => {
   const file = event.target.files[0]; if (!file) return;
   try {
     const data = JSON.parse(await file.text()); const imported = Array.isArray(data) ? data : data.papers;
     if (!Array.isArray(imported)) throw new Error("Formato inválido");
-    if ((papers.length || theses.length || congresses.length) && !confirm("La importación reemplazará los registros incluidos en el respaldo. ¿Continuar?")) return;
-    const result = await request("/api/import", { method: "POST", body: JSON.stringify({ papers: imported, theses: Array.isArray(data.theses) ? data.theses : undefined, congresses: Array.isArray(data.congresses) ? data.congresses : undefined, replace: true }) });
+    if ((papers.length || theses.length || congresses.length || patents.length) && !confirm("La importación reemplazará los registros incluidos en el respaldo. ¿Continuar?")) return;
+    const result = await request("/api/import", { method: "POST", body: JSON.stringify({ papers: imported, theses: Array.isArray(data.theses) ? data.theses : undefined, congresses: Array.isArray(data.congresses) ? data.congresses : undefined, patents: Array.isArray(data.patents) ? data.patents : undefined, replace: true }) });
     papers = Array.isArray(result) ? result : result.papers;
     if (!Array.isArray(result) && Array.isArray(result.theses)) theses = result.theses;
     if (!Array.isArray(result) && Array.isArray(result.congresses)) congresses = result.congresses;
+    if (!Array.isArray(result) && Array.isArray(result.patents)) patents = result.patents;
     saveLocalMirror(); render(); showToast("Respaldo importado a PostgreSQL");
   } catch (error) { alert(error.message || "No fue posible importar el respaldo"); }
   event.target.value = "";

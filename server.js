@@ -189,6 +189,37 @@ function congressValues(congress) {
   return [congress.id, congress.title, congress.eventName, congress.eventDate, congress.location, congress.link, congress.citation, congress.notes, congress.createdAt, congress.updatedAt];
 }
 
+const patentColumns = { title: "title", type: "type", status: "status", applicationNumber: "application_number", office: "office", resolution: "resolution", certificate: "certificate", grantDate: "grant_date", classification: "classification", validFrom: "valid_from", validUntil: "valid_until", holder: "holder", inventors: "inventors", link: "link", notes: "notes" };
+const patentDateKeys = new Set(["grantDate", "validFrom", "validUntil"]);
+
+function normalizePatent(input = {}) {
+  const patent = { id: String(input.id || "").trim() || crypto.randomUUID() };
+  for (const key of Object.keys(patentColumns)) {
+    const value = String(input[key] || "").trim();
+    patent[key] = patentDateKeys.has(key) ? (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null) : value;
+  }
+  if (!patent.title || !patent.type || !patent.status || !patent.applicationNumber) throw new Error("Título, modalidad, estado y expediente son obligatorios");
+  patent.createdAt = String(input.createdAt || "") || new Date().toISOString();
+  patent.updatedAt = new Date().toISOString();
+  return patent;
+}
+
+function patentFromRow(row) {
+  const dateOnly = value => !value ? "" : (typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10));
+  const patent = { id: row.id, createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString() };
+  for (const [key, column] of Object.entries(patentColumns)) patent[key] = patentDateKeys.has(key) ? dateOnly(row[column]) : row[column] || "";
+  return patent;
+}
+
+const patentAllColumns = ["id", ...Object.values(patentColumns), "created_at", "updated_at"];
+const patentUpsertSql = `INSERT INTO patents (${patentAllColumns.join(", ")})
+  VALUES (${patentAllColumns.map((_, index) => `$${index + 1}`).join(",")})
+  ON CONFLICT (id) DO UPDATE SET ${[...Object.values(patentColumns), "updated_at"].map(column => `${column}=EXCLUDED.${column}`).join(", ")} RETURNING *`;
+function patentValues(patent) {
+  return [patent.id, ...Object.keys(patentColumns).map(key => patent[key]), patent.createdAt, patent.updatedAt];
+}
+const patentSelectSql = "SELECT * FROM patents ORDER BY grant_date DESC NULLS LAST, updated_at DESC";
+
 async function api(request, response, pathname) {
   if (!sameOrigin(request)) return json(response, 403, { error: "Origen no permitido" });
 
@@ -240,6 +271,31 @@ async function api(request, response, pathname) {
     const thesis = normalizeThesis(await readBody(request));
     const result = await pool.query(thesisUpsertSql, thesisValues(thesis));
     return json(response, 201, thesisFromRow(result.rows[0]));
+  }
+
+  if (pathname === "/api/patents" && request.method === "GET") {
+    const result = await pool.query(patentSelectSql);
+    return json(response, 200, result.rows.map(patentFromRow));
+  }
+
+  if (pathname === "/api/patents" && request.method === "POST") {
+    const patent = normalizePatent(await readBody(request));
+    const result = await pool.query(patentUpsertSql, patentValues(patent));
+    return json(response, 201, patentFromRow(result.rows[0]));
+  }
+
+  const patentMatch = pathname.match(/^\/api\/patents\/([a-zA-Z0-9-]+)$/);
+  if (patentMatch && request.method === "PUT") {
+    const current = await pool.query("SELECT created_at FROM patents WHERE id=$1", [patentMatch[1]]);
+    if (!current.rowCount) return json(response, 404, { error: "Patente no encontrada" });
+    const patent = normalizePatent({ ...(await readBody(request)), id: patentMatch[1], createdAt: current.rows[0].created_at.toISOString() });
+    const result = await pool.query(patentUpsertSql, patentValues(patent));
+    return json(response, 200, patentFromRow(result.rows[0]));
+  }
+
+  if (patentMatch && request.method === "DELETE") {
+    await pool.query("DELETE FROM patents WHERE id=$1", [patentMatch[1]]);
+    return json(response, 200, { deleted: true });
   }
 
   if (pathname === "/api/congresses" && request.method === "GET") {
@@ -360,12 +416,18 @@ async function api(request, response, pathname) {
     if (!Array.isArray(body.papers) || body.papers.length > 2000) return json(response, 400, { error: "Respaldo inválido" });
     if (body.theses !== undefined && (!Array.isArray(body.theses) || body.theses.length > 2000)) return json(response, 400, { error: "Respaldo de tesis inválido" });
     if (body.congresses !== undefined && (!Array.isArray(body.congresses) || body.congresses.length > 2000)) return json(response, 400, { error: "Respaldo de congresos inválido" });
+    if (body.patents !== undefined && (!Array.isArray(body.patents) || body.patents.length > 2000)) return json(response, 400, { error: "Respaldo de patentes inválido" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       if (body.replace) await client.query("DELETE FROM papers");
       if (body.replace && Array.isArray(body.theses)) await client.query("DELETE FROM theses");
       if (body.replace && Array.isArray(body.congresses)) await client.query("DELETE FROM congresses");
+      if (body.replace && Array.isArray(body.patents)) await client.query("DELETE FROM patents");
+      for (const input of body.patents || []) {
+        const patent = normalizePatent(input);
+        await client.query(patentUpsertSql, patentValues(patent));
+      }
       for (const input of body.papers) {
         const paper = normalizePaper(input);
         await client.query(upsertSql, paperValues(paper));
@@ -384,7 +446,7 @@ async function api(request, response, pathname) {
       const thesisResult = await client.query(`SELECT t.*, (f.thesis_id IS NOT NULL) AS has_pdf, f.filename AS pdf_name, f.size_bytes AS pdf_size
         FROM theses t LEFT JOIN thesis_pdfs f ON f.thesis_id = t.id ORDER BY t.updated_at DESC`);
       const congressResult = await client.query("SELECT * FROM congresses ORDER BY event_date DESC, updated_at DESC");
-      return json(response, 200, { papers: paperResult.rows.map(fromRow), theses: thesisResult.rows.map(thesisFromRow), congresses: congressResult.rows.map(congressFromRow) });
+      return json(response, 200, { papers: paperResult.rows.map(fromRow), theses: thesisResult.rows.map(thesisFromRow), congresses: congressResult.rows.map(congressFromRow), patents: (await client.query(patentSelectSql)).rows.map(patentFromRow) });
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -432,6 +494,12 @@ async function initialize() {
   )`);
   await pool.query("ALTER TABLE congresses ADD COLUMN IF NOT EXISTS citation TEXT");
   await pool.query("CREATE INDEX IF NOT EXISTS congresses_event_date_idx ON congresses (event_date DESC)");
+  await pool.query(`CREATE TABLE IF NOT EXISTS patents (
+    id UUID PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL, application_number TEXT NOT NULL,
+    office TEXT, resolution TEXT, certificate TEXT, grant_date DATE, classification TEXT, valid_from DATE, valid_until DATE,
+    holder TEXT, inventors TEXT, link TEXT, notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
   await pool.query(`CREATE TABLE IF NOT EXISTS paper_pdfs (
     paper_id UUID PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
     filename TEXT NOT NULL, mime_type TEXT NOT NULL DEFAULT 'application/pdf', size_bytes INTEGER NOT NULL,

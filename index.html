@@ -59,7 +59,7 @@
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="theses">Tesis CHVN <span id="thesesTabCount">0</span></button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="directed">Tesis dirigidas <span id="directedTabCount">0</span></button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="evaluated">Tesis evaluadas <span id="evaluatedTabCount">0</span></button>
-        <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="patents">Patentes</button>
+        <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="patents">Patentes <span id="patentsTabCount">0</span></button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="statistics">Estadísticas</button>
       </nav>
 
@@ -224,6 +224,40 @@
     </form>
   </dialog>
 
+  <dialog id="patentDialog">
+    <form id="patentForm" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow" id="patentDialogEyebrow">Nuevo registro</p>
+          <h2 id="patentDialogTitle">Agregar patente</h2>
+        </div>
+        <button class="icon-button" id="closePatentDialogButton" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <input id="patentId" type="hidden">
+      <div class="form-grid">
+        <label class="full">Título de la creación <span>*</span><input id="patentTitle" required placeholder="Título como aparece en la resolución"></label>
+        <label>Modalidad <span>*</span><select id="patentType" required><option>Modelo de utilidad</option><option>Invención</option><option>Diseño industrial</option></select></label>
+        <label>Estado <span>*</span><select id="patentStatus" required><option>Concedida</option><option>En trámite</option><option>Negada</option><option>Vencida</option></select></label>
+        <label>Expediente <span>*</span><input id="patentApplicationNumber" required placeholder="Ej. NC0000/0000000"></label>
+        <label>Oficina / país <input id="patentOffice" placeholder="Ej. SIC, Colombia"></label>
+        <label>Resolución <input id="patentResolution" placeholder="Número de resolución"></label>
+        <label>Certificado <input id="patentCertificate" placeholder="Número de certificado"></label>
+        <label>Fecha de concesión <input id="patentGrantDate" type="date"></label>
+        <label>Clasificación IPC <input id="patentClassification" placeholder="Ej. A61B 5/00"></label>
+        <label>Vigente desde <input id="patentValidFrom" type="date"></label>
+        <label>Vigente hasta <input id="patentValidUntil" type="date"></label>
+        <label class="full">Titular <input id="patentHolder" placeholder="Persona o institución titular"></label>
+        <label class="full">Inventores <textarea id="patentInventors" rows="3" placeholder="Nombres separados por comas"></textarea></label>
+        <label class="full">Enlace <input id="patentLink" type="url" placeholder="https://…"></label>
+        <label class="full">Notas <textarea id="patentNotes" rows="3" placeholder="Pagos de mantenimiento, observaciones…"></textarea></label>
+      </div>
+      <div class="dialog-actions">
+        <button class="button button-quiet" id="cancelPatentButton" type="button">Cancelar</button>
+        <button class="button button-primary" type="submit">Guardar patente</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="pdf-dialog" id="pdfDialog" aria-labelledby="pdfPreviewTitle">
     <div class="pdf-viewer">
       <header class="pdf-viewer-head">
@@ -249,6 +283,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20260913-40"></script>
+  <script src="app.js?v=20261209-1"></script>
 </body>
 </html>
