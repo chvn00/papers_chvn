@@ -256,8 +256,9 @@ function render() {
   const viewingDirected = currentLibraryTab === "directed";
   const viewingEvaluated = currentLibraryTab === "evaluated";
   const viewingStatistics = currentLibraryTab === "statistics";
-  const visible = viewingStatistics ? [] : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
-  if (viewingStatistics) elements.list.innerHTML = "";
+  const viewingPatents = currentLibraryTab === "patents";
+  const visible = viewingStatistics || viewingPatents ? [] : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
+  if (viewingStatistics || viewingPatents) elements.list.innerHTML = "";
   else if (viewingCongresses) {
     let activeYear = "";
     elements.list.innerHTML = visible.map(congress => {
@@ -301,9 +302,9 @@ function render() {
   elements.statistics.hidden = !viewingStatistics;
   elements.empty.hidden = viewingStatistics || visible.length > 0;
   elements.list.hidden = viewingStatistics || visible.length === 0;
-  $("#emptyTitle").textContent = viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
-  $("#emptyMessage").textContent = viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
-  $("#emptyAddButton").hidden = currentLibraryTab === "published";
+  $("#emptyTitle").textContent = viewingPatents ? "Patentes" : viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
+  $("#emptyMessage").textContent = viewingPatents ? "Aún no hay patentes registradas." : viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
+  $("#emptyAddButton").hidden = viewingPatents || currentLibraryTab === "published";
   $("#emptyAddButton").textContent = viewingCongresses ? "Registrar un congreso" : viewingEvaluated ? "Registrar tesis evaluada" : viewingDirected ? "Registrar tesis dirigida" : viewingTheses ? "Registrar una tesis" : "Registrar un paper";
   $("#resultsCount").textContent = viewingStatistics ? "4 gráficos" : viewingCongresses ? `${visible.length} ${visible.length === 1 ? "congreso" : "congresos"}` : viewingTheses ? `${visible.length} ${visible.length === 1 ? "tesis" : "tesis"}` : `${visible.length} ${visible.length === 1 ? "registro" : "registros"}`;
   $("#workingTabCount").textContent = papers.filter(p => p.status !== "Publicado").length;
@@ -335,14 +336,16 @@ function setLibraryTab(tab) {
   const congressView = tab === "congresses";
   const thesisView = ["theses", "directed", "evaluated"].includes(tab);
   const viewingStatistics = tab === "statistics";
+  const viewingPatents = tab === "patents";
   const simpleView = published || congressView || thesisView || viewingStatistics;
   $("#quartileStats").hidden = !published;
-  $("#libraryFilters").hidden = viewingStatistics;
+  $("#libraryFilters").hidden = viewingStatistics || viewingPatents;
+  $("#newPaperButton").hidden = viewingPatents;
   $("#statusFilterField").hidden = simpleView;
   $("#sortFilterField").hidden = simpleView;
   $("#libraryFilters").classList.toggle("published", simpleView);
   $("#newPaperButton").textContent = congressView ? "+ Nuevo congreso" : tab === "evaluated" ? "+ Tesis evaluada" : tab === "directed" ? "+ Tesis dirigida" : tab === "theses" ? "+ Nueva tesis" : "+ Nuevo paper";
-  $("#libraryTitle").textContent = viewingStatistics ? "Estadísticas" : congressView ? "Congresos" : tab === "evaluated" ? "Tesis evaluadas" : tab === "directed" ? "Tesis dirigidas" : tab === "theses" ? "Tesis CHVN" : "Manuscritos";
+  $("#libraryTitle").textContent = viewingPatents ? "Patentes" : viewingStatistics ? "Estadísticas" : congressView ? "Congresos" : tab === "evaluated" ? "Tesis evaluadas" : tab === "directed" ? "Tesis dirigidas" : tab === "theses" ? "Tesis CHVN" : "Manuscritos";
   elements.search.placeholder = congressView ? "Buscar por trabajo, congreso, lugar o notas…" : thesisView ? "Buscar por título, universidad o grado…" : "Buscar por título, revista o coautor…";
   elements.statusFilter.value = "";
   elements.search.value = "";
