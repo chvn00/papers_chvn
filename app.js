@@ -133,11 +133,20 @@ function filteredPatents() {
     .sort((a, b) => (b.grantDate || b.validFrom || "").localeCompare(a.grantDate || a.validFrom || ""));
 }
 
+const PATENT_DOCUMENTS = [["diploma", "Diploma"], ["resolucion", "Resolución"]];
+
+function patentFilesHTML(patent) {
+  return PATENT_DOCUMENTS.map(([kind, label]) => {
+    const file = patent.files?.[kind];
+    return `<div class="publication-row"><strong>${label.toUpperCase()}</strong><div>${file ? `<button class="paper-link" type="button" data-preview-patent-file="${patent.id}" data-kind="${kind}" title="${escapeHTML(file.name)}">Ver PDF</button>` : ""}<button class="pdf-upload" type="button" data-upload-patent-file="${patent.id}" data-kind="${kind}">${file ? "Reemplazar" : "Cargar PDF"}</button></div></div>`;
+  }).join("");
+}
+
 function patentCardHTML(patent) {
   const link = safeURL(patent.link);
   const field = (label, value) => value ? `<span><strong>${label}</strong>${escapeHTML(value)}</span>` : "";
   const validity = patent.validFrom || patent.validUntil ? `${patent.validFrom ? formatDate(patent.validFrom) : "—"} a ${patent.validUntil ? formatDate(patent.validUntil) : "—"}` : "";
-  return `<article class="paper-card congress-card patent-card" data-patent-id="${patent.id}"><div class="paper-card-main"><span class="badge congress-badge">${escapeHTML(patent.type)} · ${escapeHTML(patent.status)}</span><h3>${escapeHTML(patent.title)}</h3><div class="paper-meta congress-meta">${field("Titular", patent.holder)}${field("Inventores", patent.inventors)}${field("Expediente", patent.applicationNumber)}${field("Resolución", patent.resolution)}${field("Certificado", patent.certificate)}${field("Concesión", patent.grantDate ? formatDate(patent.grantDate) : "")}${field("Vigencia", validity)}${field("Clasificación IPC", patent.classification)}${field("Oficina", patent.office)}</div>${patent.notes ? `<p class="paper-notes">${escapeHTML(patent.notes)}</p>` : ""}</div>${link ? `<div class="publication-row congress-link-row"><strong>ENLACE</strong><div><a class="publication-link" href="${escapeHTML(link)}" target="_blank" rel="noopener">Abrir patente ↗</a></div></div>` : ""}<div class="card-footer"><span class="congress-date-mark"></span><div class="card-actions"><button class="icon-button" type="button" data-edit-patent="${patent.id}" aria-label="Editar ${escapeHTML(patent.title)}">✎</button><button class="icon-button" type="button" data-delete-patent="${patent.id}" aria-label="Eliminar ${escapeHTML(patent.title)}">×</button></div></div></article>`;
+  return `<article class="paper-card congress-card patent-card" data-patent-id="${patent.id}"><div class="paper-card-main"><span class="badge congress-badge">${escapeHTML(patent.type)} · ${escapeHTML(patent.status)}</span><h3>${escapeHTML(patent.title)}</h3><div class="paper-meta congress-meta">${field("Titular", patent.holder)}${field("Inventores", patent.inventors)}${field("Expediente", patent.applicationNumber)}${field("Resolución", patent.resolution)}${field("Certificado", patent.certificate)}${field("Concesión", patent.grantDate ? formatDate(patent.grantDate) : "")}${field("Vigencia", validity)}${field("Clasificación IPC", patent.classification)}${field("Oficina", patent.office)}</div>${patent.notes ? `<p class="paper-notes">${escapeHTML(patent.notes)}</p>` : ""}</div>${link ? `<div class="publication-row congress-link-row"><strong>ENLACE</strong><div><a class="publication-link" href="${escapeHTML(link)}" target="_blank" rel="noopener">Abrir patente ↗</a></div></div>` : ""}${patentFilesHTML(patent)}<div class="card-footer"><span class="congress-date-mark"></span><div class="card-actions"><button class="icon-button" type="button" data-edit-patent="${patent.id}" aria-label="Editar ${escapeHTML(patent.title)}">✎</button><button class="icon-button" type="button" data-delete-patent="${patent.id}" aria-label="Eliminar ${escapeHTML(patent.title)}">×</button></div></div></article>`;
 }
 
 function documentYear(item) {
@@ -492,7 +501,7 @@ elements.patentForm.addEventListener("submit", async event => {
   const patent = {}; PATENT_FIELDS.forEach(key => patent[key] = patentInput(key).value.trim());
   try {
     const saved = await request(id ? `/api/patents/${id}` : "/api/patents", { method: id ? "PUT" : "POST", body: JSON.stringify(patent) });
-    if (id) patents = patents.map(item => item.id === id ? saved : item); else patents.unshift(saved);
+    if (id) patents = patents.map(item => item.id === id ? { ...saved, files: item.files } : item); else patents.unshift(saved);
     render(); closePatentForm(); showToast(id ? "Patente actualizada en PostgreSQL" : "Patente guardada en PostgreSQL");
   } catch (error) { alert(error.message); }
 });
@@ -500,6 +509,20 @@ elements.patentForm.addEventListener("submit", async event => {
 elements.list.addEventListener("click", async event => {
   const editPatentId = event.target.closest("[data-edit-patent]")?.dataset.editPatent;
   const deletePatentId = event.target.closest("[data-delete-patent]")?.dataset.deletePatent;
+  const uploadFileButton = event.target.closest("[data-upload-patent-file]");
+  const previewFileButton = event.target.closest("[data-preview-patent-file]");
+  if (uploadFileButton) {
+    const patent = patents.find(item => item.id === uploadFileButton.dataset.uploadPatentFile);
+    const { kind } = uploadFileButton.dataset;
+    const file = patent.files?.[kind];
+    selectPdf({ id: patent.id, hasPdf: Boolean(file), pdfName: file?.name }, uploadFileButton, "patents", kind);
+  }
+  if (previewFileButton) {
+    const patent = patents.find(item => item.id === previewFileButton.dataset.previewPatentFile);
+    const { kind } = previewFileButton.dataset;
+    const label = PATENT_DOCUMENTS.find(entry => entry[0] === kind)[1];
+    openPdfPreview({ id: patent.id, title: `${label} · ${patent.title}`, pdfName: patent.files[kind].name }, "patents", kind);
+  }
   if (editPatentId) openPatentForm(patents.find(item => item.id === editPatentId));
   if (deletePatentId) {
     const patent = patents.find(item => item.id === deletePatentId);
@@ -669,8 +692,8 @@ async function renderMobilePdf(url) {
   }
 }
 
-function openPdfPreview(item, resource = "papers") {
-  const url = `/api/${resource}/${item.id}/pdf`;
+function openPdfPreview(item, resource = "papers", segment = "pdf") {
+  const url = `/api/${resource}/${item.id}/${segment}`;
   const mobilePreview = window.matchMedia("(max-width: 560px)").matches;
   $("#pdfPreviewTitle").textContent = item.title;
   $("#openPdfNew").href = url;
@@ -700,7 +723,7 @@ $("#closePdfButton").addEventListener("click", closePdfPreview);
 elements.pdfDialog.addEventListener("click", event => { if (event.target === elements.pdfDialog) closePdfPreview(); });
 elements.pdfDialog.addEventListener("close", resetPdfPreview);
 
-function selectPdf(item, button, resource = "papers") {
+function selectPdf(item, button, resource = "papers", segment = "pdf") {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "application/pdf,.pdf";
@@ -714,11 +737,12 @@ function selectPdf(item, button, resource = "papers") {
     button.disabled = true;
     button.textContent = "Cargando…";
     try {
-      const response = await fetch(`/api/${resource}/${item.id}/pdf`, { method: "POST", headers: { "Content-Type": "application/pdf", "X-File-Name": encodeURIComponent(file.name) }, body: file });
+      const response = await fetch(`/api/${resource}/${item.id}/${segment}`, { method: "POST", headers: { "Content-Type": "application/pdf", "X-File-Name": encodeURIComponent(file.name) }, body: file });
       const result = await response.json().catch(() => ({}));
       if (response.status === 401) { showLogin(); throw new Error("Sesión requerida"); }
       if (!response.ok) throw new Error(result.error || "No fue posible cargar el PDF");
-      if (resource === "theses") theses = theses.map(thesis => thesis.id === item.id ? { ...thesis, ...result } : thesis);
+      if (resource === "patents") patents = patents.map(patent => patent.id === item.id ? { ...patent, files: { ...patent.files, [segment]: result } } : patent);
+      else if (resource === "theses") theses = theses.map(thesis => thesis.id === item.id ? { ...thesis, ...result } : thesis);
       else { papers = papers.map(paper => paper.id === item.id ? { ...paper, ...result } : paper); saveLocalMirror(); }
       render(); showToast("PDF guardado en PostgreSQL");
     } catch (error) { alert(error.message); button.disabled = false; button.textContent = originalText; }

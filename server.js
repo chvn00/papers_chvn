@@ -207,6 +207,7 @@ function normalizePatent(input = {}) {
 function patentFromRow(row) {
   const dateOnly = value => !value ? "" : (typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10));
   const patent = { id: row.id, createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString() };
+  patent.files = row.files || {};
   for (const [key, column] of Object.entries(patentColumns)) patent[key] = patentDateKeys.has(key) ? dateOnly(row[column]) : row[column] || "";
   return patent;
 }
@@ -218,7 +219,8 @@ const patentUpsertSql = `INSERT INTO patents (${patentAllColumns.join(", ")})
 function patentValues(patent) {
   return [patent.id, ...Object.keys(patentColumns).map(key => patent[key]), patent.createdAt, patent.updatedAt];
 }
-const patentSelectSql = "SELECT * FROM patents ORDER BY grant_date DESC NULLS LAST, updated_at DESC";
+const patentSelectSql = `SELECT p.*, (SELECT json_object_agg(f.kind, json_build_object('name', f.filename, 'size', f.size_bytes)) FROM patent_files f WHERE f.patent_id = p.id) AS files
+  FROM patents p ORDER BY p.grant_date DESC NULLS LAST, p.updated_at DESC`;
 
 async function api(request, response, pathname) {
   if (!sameOrigin(request)) return json(response, 403, { error: "Origen no permitido" });
@@ -282,6 +284,35 @@ async function api(request, response, pathname) {
     const patent = normalizePatent(await readBody(request));
     const result = await pool.query(patentUpsertSql, patentValues(patent));
     return json(response, 201, patentFromRow(result.rows[0]));
+  }
+
+  const patentFileMatch = pathname.match(/^\/api\/patents\/([a-zA-Z0-9-]+)\/(diploma|resolucion)$/);
+  if (patentFileMatch && request.method === "POST") {
+    if (!(request.headers["content-type"] || "").toLowerCase().startsWith("application/pdf")) return json(response, 415, { error: "Selecciona un archivo PDF válido" });
+    const content = await readRawBody(request, MAX_PDF_SIZE);
+    if (content.length < 5 || content.subarray(0, 5).toString("ascii") !== "%PDF-") return json(response, 400, { error: "El archivo no contiene un PDF válido" });
+    const filename = safeFilename(request.headers["x-file-name"]);
+    const result = await pool.query(`INSERT INTO patent_files (patent_id, kind, filename, size_bytes, content, uploaded_at)
+      SELECT id, $2, $3, $4, $5, NOW() FROM patents WHERE id=$1
+      ON CONFLICT (patent_id, kind) DO UPDATE SET filename=EXCLUDED.filename, size_bytes=EXCLUDED.size_bytes, content=EXCLUDED.content, uploaded_at=NOW()
+      RETURNING filename, size_bytes`, [patentFileMatch[1], patentFileMatch[2], filename, content.length, content]);
+    if (!result.rowCount) return json(response, 404, { error: "Patente no encontrada" });
+    return json(response, 201, { name: result.rows[0].filename, size: Number(result.rows[0].size_bytes) });
+  }
+
+  if (patentFileMatch && request.method === "GET") {
+    const result = await pool.query("SELECT filename, size_bytes, content FROM patent_files WHERE patent_id=$1 AND kind=$2", [patentFileMatch[1], patentFileMatch[2]]);
+    if (!result.rowCount) return json(response, 404, { error: "Esta patente no tiene ese PDF cargado" });
+    const file = result.rows[0];
+    response.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Length": file.size_bytes,
+      "Content-Disposition": `${new URL(request.url, "http://localhost").searchParams.get("download") === "1" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    response.end(file.content);
+    return;
   }
 
   const patentMatch = pathname.match(/^\/api\/patents\/([a-zA-Z0-9-]+)$/);
@@ -423,7 +454,7 @@ async function api(request, response, pathname) {
       if (body.replace) await client.query("DELETE FROM papers");
       if (body.replace && Array.isArray(body.theses)) await client.query("DELETE FROM theses");
       if (body.replace && Array.isArray(body.congresses)) await client.query("DELETE FROM congresses");
-      if (body.replace && Array.isArray(body.patents)) await client.query("DELETE FROM patents");
+      if (body.replace && Array.isArray(body.patents)) await client.query("DELETE FROM patents WHERE NOT (id::text = ANY($1::text[]))", [body.patents.map(patent => String(patent.id || ""))]);
       for (const input of body.patents || []) {
         const patent = normalizePatent(input);
         await client.query(patentUpsertSql, patentValues(patent));
@@ -499,6 +530,11 @@ async function initialize() {
     office TEXT, resolution TEXT, certificate TEXT, grant_date DATE, classification TEXT, valid_from DATE, valid_until DATE,
     holder TEXT, inventors TEXT, link TEXT, notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS patent_files (
+    patent_id UUID NOT NULL REFERENCES patents(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+    filename TEXT NOT NULL, size_bytes INTEGER NOT NULL, content BYTEA NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (patent_id, kind)
   )`);
   await pool.query(`CREATE TABLE IF NOT EXISTS paper_pdfs (
     paper_id UUID PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
