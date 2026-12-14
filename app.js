@@ -281,8 +281,9 @@ function render() {
   const viewingEvaluated = currentLibraryTab === "evaluated";
   const viewingStatistics = currentLibraryTab === "statistics";
   const viewingPatents = currentLibraryTab === "patents";
-  const visible = viewingStatistics ? [] : viewingPatents ? filteredPatents() : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
-  if (viewingStatistics) elements.list.innerHTML = "";
+  const viewingProjects = currentLibraryTab === "projects";
+  const visible = viewingStatistics || viewingProjects ? [] : viewingPatents ? filteredPatents() : viewingCongresses ? filteredCongresses() : viewingTheses ? filteredTheses() : filteredPapers();
+  if (viewingStatistics || viewingProjects) elements.list.innerHTML = "";
   else if (viewingPatents) elements.list.innerHTML = visible.map(patentCardHTML).join("");
   else if (viewingCongresses) {
     let activeYear = "";
@@ -327,11 +328,11 @@ function render() {
   elements.statistics.hidden = !viewingStatistics;
   elements.empty.hidden = viewingStatistics || visible.length > 0;
   elements.list.hidden = viewingStatistics || visible.length === 0;
-  $("#emptyTitle").textContent = viewingPatents ? "Aún no hay patentes registradas" : viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
-  $("#emptyMessage").textContent = viewingPatents ? "Agrega tu primera patente con los datos de la resolución." : viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
-  $("#emptyAddButton").hidden = currentLibraryTab === "published";
+  $("#emptyTitle").textContent = viewingProjects ? "Proyectos" : viewingPatents ? "Aún no hay patentes registradas" : viewingCongresses ? "Aún no hay congresos registrados" : viewingEvaluated ? "Aún no hay tesis evaluadas" : viewingDirected ? "Aún no hay tesis dirigidas" : viewingTheses ? "Aún no hay tesis registradas" : currentLibraryTab === "published" ? "Aún no hay papers publicados" : "Aquí comienza tu archivo";
+  $("#emptyMessage").textContent = viewingProjects ? "Aún no hay proyectos registrados." : viewingPatents ? "Agrega tu primera patente con los datos de la resolución." : viewingCongresses ? "Agrega tu primera participación y la verás organizada por fecha." : viewingEvaluated ? "Agrega la primera tesis que hayas evaluado." : viewingDirected ? "Agrega una tesis de Maestría o Doctorado que hayas dirigido." : viewingTheses ? "Agrega la primera tesis con su universidad, grado y enlace." : currentLibraryTab === "published" ? "Cuando un paper cambie a Publicado aparecerá aquí, organizado por año." : "Agrega tu primer manuscrito para empezar a seguir su recorrido editorial.";
+  $("#emptyAddButton").hidden = viewingProjects || currentLibraryTab === "published";
   $("#emptyAddButton").textContent = viewingPatents ? "Registrar una patente" : viewingCongresses ? "Registrar un congreso" : viewingEvaluated ? "Registrar tesis evaluada" : viewingDirected ? "Registrar tesis dirigida" : viewingTheses ? "Registrar una tesis" : "Registrar un paper";
-  $("#resultsCount").textContent = viewingStatistics ? "4 gráficos" : viewingPatents ? `${visible.length} ${visible.length === 1 ? "patente" : "patentes"}` : viewingCongresses ? `${visible.length} ${visible.length === 1 ? "congreso" : "congresos"}` : viewingTheses ? `${visible.length} ${visible.length === 1 ? "tesis" : "tesis"}` : `${visible.length} ${visible.length === 1 ? "registro" : "registros"}`;
+  $("#resultsCount").textContent = viewingStatistics ? "4 gráficos" : viewingProjects ? "0 proyectos" : viewingPatents ? `${visible.length} ${visible.length === 1 ? "patente" : "patentes"}` : viewingCongresses ? `${visible.length} ${visible.length === 1 ? "congreso" : "congresos"}` : viewingTheses ? `${visible.length} ${visible.length === 1 ? "tesis" : "tesis"}` : `${visible.length} ${visible.length === 1 ? "registro" : "registros"}`;
   $("#workingTabCount").textContent = papers.filter(p => p.status !== "Publicado").length;
   $("#publishedTabCount").textContent = papers.filter(p => p.status === "Publicado").length;
   $("#congressesTabCount").textContent = congresses.length;
@@ -363,14 +364,16 @@ function setLibraryTab(tab) {
   const thesisView = ["theses", "directed", "evaluated"].includes(tab);
   const viewingStatistics = tab === "statistics";
   const viewingPatents = tab === "patents";
-  const simpleView = published || congressView || thesisView || viewingStatistics || viewingPatents;
+  const viewingProjects = tab === "projects";
+  const simpleView = published || congressView || thesisView || viewingStatistics || viewingPatents || viewingProjects;
   $("#quartileStats").hidden = !published;
-  $("#libraryFilters").hidden = viewingStatistics;
+  $("#libraryFilters").hidden = viewingStatistics || viewingProjects;
+  $("#newPaperButton").hidden = viewingProjects;
   $("#statusFilterField").hidden = simpleView;
   $("#sortFilterField").hidden = simpleView;
   $("#libraryFilters").classList.toggle("published", simpleView);
   $("#newPaperButton").textContent = viewingPatents ? "+ Nueva patente" : congressView ? "+ Nuevo congreso" : tab === "evaluated" ? "+ Tesis evaluada" : tab === "directed" ? "+ Tesis dirigida" : tab === "theses" ? "+ Nueva tesis" : "+ Nuevo paper";
-  $("#libraryTitle").textContent = viewingPatents ? "Patentes" : viewingStatistics ? "Estadísticas" : congressView ? "Congresos" : tab === "evaluated" ? "Tesis evaluadas" : tab === "directed" ? "Tesis dirigidas" : tab === "theses" ? "Tesis CHVN" : "Manuscritos";
+  $("#libraryTitle").textContent = viewingProjects ? "Proyectos" : viewingPatents ? "Patentes" : viewingStatistics ? "Estadísticas" : congressView ? "Congresos" : tab === "evaluated" ? "Tesis evaluadas" : tab === "directed" ? "Tesis dirigidas" : tab === "theses" ? "Tesis CHVN" : "Manuscritos";
   elements.search.placeholder = viewingPatents ? "Buscar por título, inventor o expediente…" : congressView ? "Buscar por trabajo, congreso, lugar o notas…" : thesisView ? "Buscar por título, universidad o grado…" : "Buscar por título, revista o coautor…";
   elements.statusFilter.value = "";
   elements.search.value = "";
@@ -783,6 +786,42 @@ elements.dialog.addEventListener("click", event => { if (event.target === elemen
 elements.thesisDialog.addEventListener("click", event => { if (event.target === elements.thesisDialog) closeThesisForm(); });
 elements.congressDialog.addEventListener("click", event => { if (event.target === elements.congressDialog) closeCongressForm(); });
 $("#exportButton").addEventListener("click", () => { const blob = new Blob([JSON.stringify({ version: 4, source: "PostgreSQL", exportedAt: new Date().toISOString(), papers, theses, congresses, patents }, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `papers-chvn-${new Date().toISOString().slice(0,10)}.json`; link.click(); URL.revokeObjectURL(link.href); showToast("Respaldo exportado"); });
+function buildSummaryMarkdown() {
+  const clean = value => String(value ?? "").replace(/\s*\n\s*/g, " ").trim();
+  const date = value => String(value || "").slice(0, 10);
+  const year = value => String(value || "").match(/^\d{4}/)?.[0] || "";
+  const bullet = (title, fields) => `- **${clean(title)}**\n${fields.filter(([, value]) => clean(value)).map(([label, value]) => `  - ${label}: ${clean(value)}`).join("\n")}`;
+  const byDateDesc = (a, b) => String(b || "").localeCompare(String(a || ""));
+  const section = (heading, items, render) => `## ${heading} (${items.length})\n\n${items.length ? items.map(render).join("\n\n") : "_Sin registros._"}\n`;
+  const paperFields = paper => [["Revista", paper.journal], ["Cuartil", paper.quartile], ["Estado", paper.status], ["Coautores", paper.coauthors], ["Filiación", paper.affiliation], ["Fecha de envío", date(paper.submittedAt)], ["Enlace", paper.link], ["Cita", paper.citation], ["Notas", paper.notes], ["PDF adjunto", paper.hasPdf ? paper.pdfName : ""]];
+  const published = papers.filter(paper => paper.status === "Publicado").sort((a, b) => byDateDesc(a.submittedAt || a.updatedAt, b.submittedAt || b.updatedAt));
+  const thesisOf = category => theses.filter(thesis => (thesis.category || "Propia") === category).sort((a, b) => byDateDesc(a.year || documentYear(a), b.year || documentYear(b)));
+  const thesisFields = thesis => [["Universidad", thesis.university], ["Grado / nivel", thesis.degree], ["Año", thesis.year || year(thesis.createdAt)], ["Enlace", thesis.link], ["PDF adjunto", thesis.hasPdf ? thesis.pdfName : ""]];
+  const congressList = [...congresses].sort((a, b) => byDateDesc(a.eventDate, b.eventDate));
+  const patentList = [...patents].sort((a, b) => byDateDesc(a.grantDate || a.validFrom, b.grantDate || b.validFrom));
+  return [
+    "# Resumen de producción académica",
+    `Generado el ${date(new Date().toISOString())} desde Papers CHVN.`,
+    "> Documento para actualizar una hoja de vida (CV) con IA. Cada sección lista todos los registros cargados con su información completa; los campos vacíos se omiten. Las fechas están en formato AAAA-MM-DD. Las citas se copian tal como fueron registradas. Solo se incluyen los papers publicados.",
+    `## Totales\n\n- Papers publicados: ${published.length}\n- Congresos: ${congresses.length}\n- Patentes: ${patents.length}\n- Proyectos: 0\n- Tesis dirigidas: ${thesisOf("Dirigida").length}\n- Tesis evaluadas: ${thesisOf("Evaluada").length}`,
+    section("Papers publicados", published, paper => bullet(paper.title, paperFields(paper))),
+    section("Congresos", congressList, congress => bullet(congress.title, [["Evento", congress.eventName], ["Fecha", congress.eventDate], ["Lugar", congress.location], ["Enlace", congress.link], ["Cita", congress.citation], ["Notas", congress.notes]])),
+    section("Patentes", patentList, patent => bullet(patent.title, [["Modalidad", patent.type], ["Estado", patent.status], ["Titular", patent.holder], ["Inventores", patent.inventors], ["Expediente", patent.applicationNumber], ["Resolución", patent.resolution], ["Certificado", patent.certificate], ["Fecha de concesión", patent.grantDate], ["Vigente desde", patent.validFrom], ["Vigente hasta", patent.validUntil], ["Clasificación IPC", patent.classification], ["Oficina", patent.office], ["Enlace", patent.link], ["Notas", patent.notes], ["Diploma adjunto", patent.files?.diploma?.name], ["Resolución adjunta", patent.files?.resolucion?.name]])),
+    section("Tesis dirigidas", thesisOf("Dirigida"), thesis => bullet(thesis.title, thesisFields(thesis))),
+    section("Tesis evaluadas", thesisOf("Evaluada"), thesis => bullet(thesis.title, thesisFields(thesis))),
+    section("Proyectos", [], () => "")
+  ].join("\n\n") + "\n";
+}
+
+$("#summaryButton").addEventListener("click", () => {
+  const blob = new Blob([buildSummaryMarkdown()], { type: "text/markdown;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `resumen-papers-chvn-${new Date().toISOString().slice(0, 10)}.md`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast("Resumen en Markdown descargado");
+});
 $("#importButton").addEventListener("click", () => $("#importInput").click());
 $("#importInput").addEventListener("change", async event => {
   const file = event.target.files[0]; if (!file) return;

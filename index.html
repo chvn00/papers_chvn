@@ -27,6 +27,7 @@
     <div class="top-actions">
       <button class="button button-quiet" id="importButton" type="button">Importar</button>
       <button class="button button-quiet" id="exportButton" type="button">Exportar</button>
+      <button class="button button-quiet" id="summaryButton" type="button" title="Descarga un resumen en Markdown para actualizar tu CV con una IA">Resumen .md</button>
       <button class="button button-quiet" id="logoutButton" type="button">Salir</button>
       <button class="button button-primary" id="newPaperButton" type="button">+ Nuevo paper</button>
       <input id="importInput" type="file" accept="application/json" hidden>
@@ -60,6 +61,7 @@
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="directed">Tesis dirigidas <span id="directedTabCount">0</span></button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="evaluated">Tesis evaluadas <span id="evaluatedTabCount">0</span></button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="patents">Patentes <span id="patentsTabCount">0</span></button>
+        <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="projects">Proyectos</button>
         <button class="library-tab" type="button" role="tab" aria-selected="false" data-library-tab="statistics">Estadísticas</button>
       </nav>
 
@@ -283,6 +285,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=20261209-2"></script>
+  <script src="app.js?v=20261214-3"></script>
 </body>
 </html>
